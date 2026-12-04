@@ -2,7 +2,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase
 import {getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore, collection, getDocsFromServer, doc, getDocFromServer, writeBatch} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 const cfg={apiKey:"AIzaSyDMelYrdtoxX5KD2Z_Nce_2qkO4Mxq5Gl8",authDomain:"ism-portal-de-ventas.firebaseapp.com",projectId:"ism-portal-de-ventas",storageBucket:"ism-portal-de-ventas.firebasestorage.app",messagingSenderId:"49139921378",appId:"1:49139921378:web:8dcaf19d70be6bb18589bb"};
-const owner="jchavez@montecristohn.com";
+const owner="jchavez@inversionesmontecristo.com";
 const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
 const collections=['ism_legacy_contracts','ism_personnel','ism_services','ism_reconciliation','ism_income_evidence','ism_sispaco_reports','ism_digitacion_events'];
 const $=id=>document.getElementById(id);
