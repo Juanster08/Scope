@@ -8,7 +8,7 @@ const safe=(v)=>v?String(v).slice(0,140):null;
 export function classify(message) {
  const body=latestBody(message.body), n=norm(body), subject=norm(message.subject);
  const request=/solicito\s+(?:su\s+)?apoyo|solicito\s+su\s+ayuda|solicitamos\s+(?:su\s+)?apoyo/.test(n)&&/ingreso|venta|contrato/.test(n)&&!/^\s*(re|rv|fw):/i.test(subject);
- const contract=n.match(/(?:no\.?\s*(?:de\s*)?contrato|numero\s+de\s+contrato|contrato)\s*[:#-]?\s*(\d{5,12})\b/)?.[1]??null;
+ const contract=n.match(/(?:no\.?\s*(?:de\s*)?contrato|numero\s+de\s+contrato|contrato)\s*(?:n[°ºo]\.?\s*)?[:#-]?\s*(\d{5,12})\b/)?.[1]??null;
  const reasons=[];
  for(const [name,pattern] of [['referencias',/no atiende|buzon de voz|referencia.*(?:pendiente|cambio|incorrect)|no brinda|pendiente confirmar/],['ENEE',/clave.*(?:no disponible|incorrecta|no valida|pendiente)|sin clave|no tiene clave/],['metraje',/excede.*metraje|metraje.*exced|fuera de cobertura/],['coordenadas',/retomar coordenadas|coordenadas.*(?:incorrect|pendiente)|corrig.*coordenadas/],['mora',/con mora|saldo pendiente|deuda pendiente/],['paquete',/cambio de paquete|corrige paquete|no aplica.*paquete/],['documentos',/document.*(?:incomplet|incorrect)|fotograf.*incorrect/]])if(pattern.test(n))reasons.push(name);
  const correction=/se (?:cambi|corrig|rectific)|se hace cambio|se modifica|se actualiza|se adjunta correccion/.test(n);
