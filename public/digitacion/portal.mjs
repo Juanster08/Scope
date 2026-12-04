@@ -63,6 +63,13 @@ function render(){
   let p=panel('Contratos por mes');bars(p,monthNames.map((n,i)=>[n,ids(s.all.filter(r=>date(fields(r)['Fecha Contratación']).startsWith('2026-'+String(i+1).padStart(2,'0')))).size]));
   p=panel('Productividad por zona');table(p,['Ciudad','Registros'],rank(s.cohort,'Ciudad'));
   p=panel('Vendedores por registros');table(p,['Vendedor','Registros'],rank(s.cohort,'Vendedor Real'));
+ }else if(active==='digitacion'){
+  let p=panel('Digitación · seguimiento de correo');let c=arr('ism_digitacion_events').find(x=>x.kind==='coverage_summary');
+  if(c){p.append(E('p','Cobertura anual: '+c.period.from+' al '+c.period.to+'. Las métricas reflejan los correos recuperados, no todas las ventas ni contratos únicos.'));
+  table(p,['Indicador','Cantidad'],[['Mensajes locales revisados',c.localMessages],['Hilos revisados',c.localThreads],['Solicitudes detectadas',c.detectedRequests],['Hilos con ingreso',c.threadsWithEntry],['Solicitudes con ingreso detectado',c.cohortEntered],['Solicitudes sin ingreso detectado',c.cohortPending],['Correcciones',c.corrections],['Eventos en revisión',c.reviewEvents]]);
+  p.append(E('p','Tasa de ingreso detectado: '+(Math.round(c.cohortEntered/c.detectedRequests*1000)/10)+'% de solicitudes. No equivale a instalaciones ni a comisiones.'))}
+  else p.append(E('p','La cobertura de correo no está cargada.'));
+  let daily=arr('ism_digitacion_events').filter(x=>x.kind==='daily_summary');p=panel('Seguimiento diario verificado');table(p,['Fecha','Solicitudes','Ingresos explícitos','Correcciones','Rechazos','Sin resolver'],daily.map(x=>[x.date,x.requests,x.entries,x.corrections,x.rejections,x.pending]));
  }else if(active==='contratos'){
   let p=panel('Contratos del período');p.append(E('p','No se muestran identidad, teléfono ni dirección en este listado. Las cinco filas sin número quedan diferenciadas.'));
   table(p,['Contrato','Zona','Contratación','Instalación','Paquete','Vendedor'],s.cohort.map(r=>{let f=fields(r);return[r.legacyContract||'Sin número',f.Ciudad,date(f['Fecha Contratación']),date(f['Fecha Instalación'])||'Pendiente de dato',f.Paquete,f['Vendedor Real']]}));
@@ -72,7 +79,8 @@ function render(){
  }else if(active==='finanzas'){
   let p=panel('Evidencia financiera disponible');p.append(E('p','Liquidado, facturado, depositado y ajustes son etapas diferentes. No se suman entre sí. No hay confirmación bancaria automática.'));
   let f=arr('ism_income_evidence').filter(x=>!s.month||text(x.record.period).includes(s.month));table(p,['Tipo','Período','Concepto','Estado','Monto'],f.map(x=>[x.kind,x.record.period,x.record.category||x.record.type||x.record.reason||'FAC',x.record.stage||x.record.state||x.record.status||'Pendiente',x.record.amountMinor===undefined?'—':money(x.record.amountMinor/100)]));
-  p=panel('SISPACO · estados de cuenta y matrices');let reports=arr('ism_sispaco_reports').filter(x=>x.kind==='summary').filter(x=>!s.month||x.record.period.some(d=>d.startsWith(s.month)));table(p,['Período','Monto base','ISV','Depósito informado','Conciliación','Banco'],reports.map(({record:r})=>[r.period.join(' a '),money(r.statement.net_base),money(r.statement.net_tax),money(r.declared_deposit),r.reconciled?'Coincide':'En revisión (ISV '+money(r.delta_tax)+')','Sin verificar']));
+  p=panel('SISPACO · estados de cuenta y matrices');let reports=arr('ism_sispaco_reports').filter(x=>x.kind==='summary').filter(x=>!s.month||x.record.period.some(d=>d.startsWith(s.month)));table(p,['Período','Monto base','ISV','Depósito informado','Conciliación','Banco'],reports.sort((a,b)=>a.record.period[0].localeCompare(b.record.period[0])).map(({record:r})=>[r.period.join(' a '),money(r.statement.net_base),money(r.statement.net_tax),money(r.declared_deposit),r.matrix_available===false?'Solo estado de cuenta':r.reconciled?'Coincide':'En revisión (ISV '+money(r.delta_tax)+')','Sin verificar']));
+  if(reports.length){let sum=reports.reduce((a,x)=>a+number(x.record.statement.net_base),0);p.append(E('p','Total de monto base de los estados disponibles (cobertura parcial): '+money(sum)+'. No es un total anual ni un saldo bancario.'));}
   p.append(E('p','FAC asignado no es ingreso realizado. Los chargebacks y penalizaciones notificados no son débitos aplicados sin evidencia.'));
  }else if(active==='conciliacion'){
   let p=panel('Cruce de correo y portal anterior · acumulado anual');let r=arr('ism_reconciliation').find(x=>x.stats),x=r?.stats;if(x)table(p,['Indicador','Cantidad'],[['Contratos únicos portal',x.uniquePortal],['Contratos explícitos en correo',x.mailExplicit],['Coincidencias exactas',x.matched],['Solo portal',x.portalOnly],['Solo correo',x.emailOnly],['Coincidencias con instalación',x.matchedInstalled]]);else p.append(E('p','Sin registros conciliados.'));
