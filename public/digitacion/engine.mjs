@@ -3,7 +3,7 @@ const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 export function latestBody(body) {
   return String(body??'').split(/\r?\n(?:De:|From:|Enviado:|Sent:|On .* wrote:|El .* escribi[oó]:|_{5,}|[-]{5,}Original Message)/i)[0].trim();
 }
-const find=(text,label)=>text.match(new RegExp('(?:^|\\n)\\s*'(?:'+label+')'\\s*:\\s*([^\\r\\n]+)','i'))?.[1]?.trim()??null;
+const find=(text,label)=>text.match(new RegExp('(?:^|\\n)\\s*(?:'+label+')\\s*:\\s*([^\\r\\n]+)','i'))?.[1]?.trim()??null;
 const safe=(v)=>v?String(v).slice(0,140):null;
 export function classify(message) {
  const body=latestBody(message.body), n=norm(body), subject=norm(message.subject);
