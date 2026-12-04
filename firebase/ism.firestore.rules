@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email == 'jchavez@montecristohn.com';
+    }
+    function migrationCollection(collection) {
+      return collection in [
+        'ism_legacy_contracts','ism_personnel','ism_services','ism_reconciliation',
+        'ism_income_evidence','ism_sispaco_reports','ism_digitacion_events'
+      ];
+    }
+    function validMigration() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['schemaVersion','source','payload','sha256'])
+        && data.keys().hasAll(['schemaVersion','source','payload','sha256'])
+        && data.schemaVersion is int && data.schemaVersion == 1
+        && data.source is string && data.source.size() > 0 && data.source.size() <= 128
+        && data.payload is string && data.payload.size() > 0 && data.payload.size() <= 300000
+        && data.sha256 is string && data.sha256.matches('^[a-f0-9]{64}$');
+    }
+    match /{collection}/{document} {
+      allow get, list: if owner() && migrationCollection(collection);
+      allow create: if owner() && migrationCollection(collection) && validMigration()
+        && document.matches('^[a-f0-9]{64}$') && document == request.resource.data.sha256;
+      allow update, delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
