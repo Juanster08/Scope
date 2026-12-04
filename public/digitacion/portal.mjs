@@ -12,19 +12,28 @@ const number=v=>Number.isFinite(Number(v))?Number(v):0;
 const money=v=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(number(v));
 const monthNames=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 monthNames.forEach((name,i)=>{let o=E('option',name+' 2026');o.value='2026-'+String(i+1).padStart(2,'0');$('month').append(o)});
+const pageMeta={
+ resumen:['GENERAL','Dashboard','Indicadores de ventas e instalaciones.'],
+ digitacion:['OPERACIONES','Digitación','Seguimiento de solicitudes y validaciones de Claro.'],
+ contratos:['OPERACIONES','Contratos','Consulta del histórico de contratos e instalaciones.'],
+ personal:['GESTIÓN','Personal','Vendedores, supervisores y catálogo de servicios.'],
+ finanzas:['GESTIÓN','Ingresos','Liquidaciones, comisiones, fondos y ajustes.'],
+ conciliacion:['GESTIÓN','Conciliación','Comparación de correo y portal anterior.'],
+ importacion:['ADMINISTRACIÓN','Importación','Carga controlada de información histórica.']
+};
 let records={}, active='resumen',ready=false,generation=0,importing=false;
 const isOwner=u=>u?.email===owner&&u.emailVerified&&u.providerData.some(x=>x.providerId==='google.com');
 const date=v=>{let s=text(v);if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.slice(0,10);let m=s.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);return m?m[3]+'-'+m[2]+'-'+m[1]:''};
 const byPeriod=(v,month)=>date(v).startsWith(month||'2026');
-const clear=()=>{generation++;records={};ready=false;$('app').hidden=true;$('session').hidden=true;$('gate').hidden=false;$('identity').textContent='';$('kpis').replaceChildren();$('view').replaceChildren();$('manifest').value='';$('import').disabled=true;};
+const clear=()=>{generation++;records={};ready=false;$('app').hidden=true;$('session').hidden=true;$('nav-toggle').hidden=true;closeMenu();$('gate').hidden=false;$('identity').textContent='';$('kpis').replaceChildren();$('view').replaceChildren();$('manifest').value='';$('import').disabled=true;};
 $('login').onclick=async()=>{try{$('login').disabled=true;$('gate-status').textContent='Abriendo acceso seguro…';await setPersistence(auth,browserSessionPersistence);await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){$('gate-status').textContent='No se completó el inicio de sesión. Volvé a intentarlo desde este navegador.'}finally{$('login').disabled=false}};
 $('logout').onclick=async()=>{clear();await signOut(auth);$('gate-status').textContent='Sesión cerrada.'};
 onAuthStateChanged(auth,async user=>{
  clear();
  if(!user)return;
  if(!isOwner(user)){$('gate-status').textContent='Este perfil no tiene acceso a ISM.';await signOut(auth);return}
- $('gate').hidden=true;$('app').hidden=false;$('session').hidden=false;$('identity').textContent=user.email;
- await load();
+ $('gate').hidden=true;$('app').hidden=false;$('session').hidden=false;$('nav-toggle').hidden=false;$('identity').textContent=user.email;
+ syncRoute();await load();
 });
 async function load(){
  if(!isOwner(auth.currentUser))return;
@@ -41,7 +50,20 @@ async function load(){
  }catch(e){if(g===generation){$('coverage').textContent='No se pudo verificar el acceso o cargar los registros. Ningún dato se considera confirmado.';$('kpis').replaceChildren();$('view').replaceChildren();}}
 }
 $('refresh').onclick=load;$('month').onchange=render;
-document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{active=b.dataset.page;document.querySelectorAll('[data-page]').forEach(a=>a.setAttribute('aria-selected',a===b?'true':'false'));render()});
+function closeMenu(){ $('sidebar').classList.remove('open');$('nav-overlay').classList.remove('open');$('nav-toggle').setAttribute('aria-expanded','false'); }
+$('nav-toggle').onclick=()=>{let open=!$('sidebar').classList.contains('open');$('sidebar').classList.toggle('open',open);$('nav-overlay').classList.toggle('open',open);$('nav-toggle').setAttribute('aria-expanded',String(open));};
+$('nav-overlay').onclick=closeMenu;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
+function syncRoute(){
+ let candidate=location.hash.replace(/^#\/?/,'');active=Object.hasOwn(pageMeta,candidate)?candidate:'resumen';
+ let [group,title,description]=pageMeta[active];$('breadcrumb').textContent='ISM / '+group;$('page-title').textContent=title;$('page-description').textContent=description;$('mobile-title').textContent=title;
+ document.title=title+' · ISM';document.querySelectorAll('[data-page]').forEach(a=>a.dataset.page===active?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+ $('period-toolbar').hidden=!['resumen','contratos','finanzas'].includes(active);
+ closeMenu();render();
+}
+document.querySelectorAll('[data-page]').forEach(a=>a.addEventListener('click',()=>{closeMenu();if(a.getAttribute('href')===location.hash)syncRoute();window.scrollTo(0,0)}));
+window.addEventListener('hashchange',syncRoute);
+syncRoute();
 const arr=c=>records[c]||[];
 const fields=r=>r.fields||{};
 const ids=rs=>new Set(rs.map(r=>text(r.legacyContract||fields(r)['No. Contrato']).trim()).filter(x=>x&&x!=='None'));
@@ -56,7 +78,7 @@ function table(container,headers,rows){let t=E('table'),thead=E('thead'),tr=E('t
 function rank(records,key){let m=new Map();records.forEach(r=>{let k=text(fields(r)[key]).trim()||'Sin dato';m.set(k,(m.get(k)||0)+1)});return [...m].sort((a,b)=>b[1]-a[1])}
 function bars(p,rows){let list=E('div',undefined,'list'),max=Math.max(1,...rows.map(x=>x[1]));rows.forEach(([name,n])=>{let row=E('div',undefined,'barrow'),b=E('div',undefined,'track'),fill=E('div',undefined,'bar');fill.style.width=(n/max*100)+'%';b.append(fill);row.append(E('span',name),b,E('strong',n));list.append(row)});p.append(list)}
 function render(){
- $('import-panel').hidden=active!=='importacion';$('view').replaceChildren();
+ $('import-panel').hidden=active!=='importacion';$('kpis').hidden=active!=='resumen';$('view').replaceChildren();
  if(!ready)return;
  const s=stats();$('kpis').replaceChildren(card('Contratos registrados',s.entered.size,'Identificadores únicos del período'),card('Instalaciones',s.installed.size,'Por fecha de instalación, no por ingreso'),card('Sin fecha instalación',s.missing,'Filas del período, requieren revisión'),card('Conversión de cohorte',s.entered.size?Math.round(s.cohortInstall.size/s.entered.size*100)+'%':'—','Contratos del período con instalación registrada'));
  if(active==='resumen'){
