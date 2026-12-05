@@ -16,6 +16,7 @@ const pageMeta={
  resumen:['GENERAL','Dashboard','Indicadores de ventas e instalaciones.'],
  digitacion:['OPERACIONES','Digitación','Seguimiento de solicitudes y validaciones de Claro.'],
  contratos:['OPERACIONES','Contratos','Consulta del histórico de contratos e instalaciones.'],
+ instalaciones:['OPERACIONES','Instalaciones','Seguimiento de la bolsa de Claro, pendientes y citas.'],
  personal:['GESTIÓN','Personal','Vendedores, supervisores y catálogo de servicios.'],
  finanzas:['GESTIÓN','Ingresos','Liquidaciones, comisiones, fondos y ajustes.'],
  conciliacion:['GESTIÓN','Conciliación','Comparación de correo y portal anterior.'],
@@ -58,7 +59,7 @@ function syncRoute(){
  let candidate=location.hash.replace(/^#\/?/,'');active=Object.hasOwn(pageMeta,candidate)?candidate:'resumen';
  let [group,title,description]=pageMeta[active];$('breadcrumb').textContent='ISM / '+group;$('page-title').textContent=title;$('page-description').textContent=description;$('mobile-title').textContent=title;
  document.title=title+' · ISM';document.querySelectorAll('[data-page]').forEach(a=>a.dataset.page===active?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
- $('period-toolbar').hidden=!['resumen','contratos','finanzas'].includes(active);
+ $('period-toolbar').hidden=!['resumen','contratos','finanzas','instalaciones'].includes(active);
  closeMenu();render();
 }
 document.querySelectorAll('[data-page]').forEach(a=>a.addEventListener('click',()=>{closeMenu();if(a.getAttribute('href')===location.hash)syncRoute();window.scrollTo(0,0)}));
@@ -77,6 +78,30 @@ function panel(title){let n=E('section',undefined,'panel');n.append(E('h2',title
 function table(container,headers,rows){let t=E('table'),thead=E('thead'),tr=E('tr');headers.forEach(h=>tr.append(E('th',h)));thead.append(tr);t.append(thead);let tb=E('tbody');rows.forEach(values=>{let r=E('tr');values.forEach(v=>r.append(E('td',v)));tb.append(r)});t.append(tb);container.append(t);if(!rows.length)container.append(E('p','Sin registros confirmados para este filtro.'))}
 function rank(records,key){let m=new Map();records.forEach(r=>{let k=text(fields(r)[key]).trim()||'Sin dato';m.set(k,(m.get(k)||0)+1)});return [...m].sort((a,b)=>b[1]-a[1])}
 function bars(p,rows){let list=E('div',undefined,'list'),max=Math.max(1,...rows.map(x=>x[1]));rows.forEach(([name,n])=>{let row=E('div',undefined,'barrow'),b=E('div',undefined,'track'),fill=E('div',undefined,'bar');fill.style.width=(n/max*100)+'%';b.append(fill);row.append(E('span',name),b,E('strong',n));list.append(row)});p.append(list)}
+// Immutable carrier snapshots. Keep product-level evidence and internal attribution separate.
+function installationSnapshot(events){
+ const latest=new Map();
+ for(const item of events){
+  if(item.kind!=='installation_snapshot'||!item.contractId||!item.reportTimestamp||!Array.isArray(item.products))continue;
+  const prev=latest.get(item.contractId);
+  if(!prev||item.reportTimestamp>prev.reportTimestamp)latest.set(item.contractId,item);
+ }
+ return [...latest.values()].sort((a,b)=>String(a.contractId).localeCompare(String(b.contractId)));
+}
+function renderInstallations(){
+ const all=installationSnapshot(arr('ism_digitacion_events'));
+ const installed=all.filter(x=>x.status==='installed');
+ const pending=all.filter(x=>x.status==='pending_installation');
+ const chosen=$('month').value, periodInstalled=installed.filter(x=>byPeriod(x.installationDate,chosen));
+ let p=panel('Bolsa Claro · estado más reciente conocido');
+ if(!all.length){p.append(E('p','Sin bolsas importadas. Cargá el archivo de integración desde Importación.'));return}
+ const latest=all.reduce((x,y)=>x.reportTimestamp>y.reportTimestamp?x:y);
+ p.append(E('p','Último reporte: '+latest.reportTimestamp.slice(0,10)+'. Instalaciones por fecha de cierre; pendientes son el último estado conocido, no el total anual.'));
+ let grid=E('div',undefined,'grid');grid.append(card('Instalados del período',periodInstalled.length,'Contratos distintos con cierre verificado'),card('Pendientes',pending.length,'Contratos distintos, último estado conocido'),card('Productos pendientes',pending.reduce((a,x)=>a+new Set(x.products.map(y=>y.id)).size,0),'No se cuentan como ventas individuales'),card('Citas programadas',pending.filter(x=>x.scheduledLocal).length,'Solo agendamiento estructurado'));p.append(grid);
+ p=panel('Cola de instalación');table(p,['Contrato','Ciudad','Tecnología','Productos','Estado / motivo','Cita confirmada','Vendedor ISM','Ejecutivo Claro'],pending.map(x=>[x.contractId,x.city,x.technology,new Set(x.products.map(y=>y.id)).size,x.carrierCommentCategory||'Registrado',x.scheduledLocal?.replace('T',' ')||'Sin cita confirmada',x.internalSeller||'Por conciliar',x.carrierExecutive||'—']));
+ p=panel('Instalaciones efectivas del período');table(p,['Contrato','Ciudad','Tecnología','Productos','Fecha cierre','Vendedor ISM','Ejecutivo Claro'],periodInstalled.map(x=>[x.contractId,x.city,x.technology,new Set(x.products.map(y=>y.id)).size,date(x.installationDate),x.internalSeller||'Por conciliar',x.carrierExecutive||'—']));
+ p.append(E('p','Instalado no significa pagado. El ejecutivo de Claro no sustituye al vendedor interno; las liquidaciones y depósitos se concilian en Ingresos.'));
+}
 function render(){
  $('import-panel').hidden=active!=='importacion';$('kpis').hidden=active!=='resumen';$('view').replaceChildren();
  if(!ready)return;
@@ -95,6 +120,8 @@ function render(){
  }else if(active==='contratos'){
   let p=panel('Contratos del período');p.append(E('p','No se muestran identidad, teléfono ni dirección en este listado. Las cinco filas sin número quedan diferenciadas.'));
   table(p,['Contrato','Zona','Contratación','Instalación','Paquete','Vendedor'],s.cohort.map(r=>{let f=fields(r);return[r.legacyContract||'Sin número',f.Ciudad,date(f['Fecha Contratación']),date(f['Fecha Instalación'])||'Pendiente de dato',f.Paquete,f['Vendedor Real']]}));
+ }else if(active==='instalaciones'){
+  renderInstallations();
  }else if(active==='personal'){
   let p=panel('Personal del portal anterior');let list=arr('ism_personnel');table(p,['Tipo','Nombre','Código / cuadrilla','Estado'],list.map(r=>[r.kind==='vendors'?'Vendedor':r.kind==='supervisors'?'Supervisor':r.kind,r.record.name,r.record.code||r.record.crew||'—',r.record.status]));p.append(E('p','Personal migrado no equivale a usuarios autorizados para iniciar sesión.'));
   p=panel('Catálogo de servicios');table(p,['Tecnología','Servicio','Precio'],arr('ism_services').map(r=>[r.technology,r.name,money(r.priceHNL)]));
