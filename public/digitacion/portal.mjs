@@ -102,6 +102,42 @@ function renderInstallations(){
  p=panel('Instalaciones efectivas del período');table(p,['Contrato','Ciudad','Tecnología','Productos','Fecha cierre','Vendedor ISM','Ejecutivo Claro'],periodInstalled.map(x=>[x.contractId,x.city,x.technology,new Set(x.products.map(y=>y.id)).size,date(x.installationDate),x.internalSeller||'Por conciliar',x.carrierExecutive||'—']));
  p.append(E('p','Instalado no significa pagado. El ejecutivo de Claro no sustituye al vendedor interno; las liquidaciones y depósitos se concilian en Ingresos.'));
 }
+// Group append-only digitación events into unique opportunities without treating retries as sales.
+function digitacionCases(events){
+ const grouped=new Map();
+ for(const e of events){
+  if(e.kind!=='digitacion_case_event'||typeof e.caseId!=='string'||!e.caseId||typeof e.eventId!=='string'||!e.eventId||!Number.isFinite(Date.parse(e.at))||!['submitted','correction','review','entered','rejected'].includes(e.stage))continue;
+  if(!grouped.has(e.caseId))grouped.set(e.caseId,new Map());
+  const g=grouped.get(e.caseId);if(!g.has(e.eventId))g.set(e.eventId,e);
+ }
+ return [...grouped.entries()].map(([id,g])=>{
+  const history=[...g.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||a.eventId.localeCompare(b.eventId));
+  const first=history.find(x=>x.stage==='submitted'),entry=history.find(x=>x.stage==='entered'&&x.contractId);
+  const last=history.at(-1);const seller=history.find(x=>x.seller)?.seller||'Por conciliar';
+  const elapsed=first&&entry&&Date.parse(entry.at)>=Date.parse(first.at)?Math.round((Date.parse(entry.at)-Date.parse(first.at))/60000):null;
+  return {id,history,first,entry,last,seller,city:history.find(x=>x.city)?.city||'Sin dato',elapsed,corrections:history.filter(x=>x.stage==='correction').length,status:entry?'Ingresado':last.stage==='rejected'?'Rechazado':'Pendiente'};
+ }).sort((a,b)=>Date.parse(b.last.at)-Date.parse(a.last.at));
+}
+const hnTime=v=>new Intl.DateTimeFormat('es-HN',{timeZone:'America/Tegucigalpa',dateStyle:'short',timeStyle:'short'}).format(new Date(v));
+function appendDigitacionCases(){
+ let cases=digitacionCases(arr('ism_digitacion_events')),p=panel('Oportunidades y trazabilidad');
+ if(!cases.length){p.append(E('p','No hay eventos por oportunidad importados todavía. Los totales de correo anteriores siguen disponibles.'));return}
+ const entered=cases.filter(c=>c.entry),duration=entered.filter(c=>c.elapsed!==null);
+ let grid=E('div',undefined,'grid');
+ grid.append(card('Oportunidades',cases.length,'Casos distintos con historial importado'),card('Ingresadas',entered.length,'Con número de contrato explícito'),card('Con correcciones',cases.filter(c=>c.corrections>0).length,'No se cuentan como nuevas solicitudes'),card('Tiempo medio',duration.length?Math.round(duration.reduce((a,c)=>a+c.elapsed,0)/duration.length)+' min':'—','Tiempo calendario entre solicitud e ingreso'));
+ p.append(grid);
+ p.append(E('p','Cobertura parcial de eventos detallados; no equivale al acumulado anual. Ingreso no confirma instalación ni pago.'));
+ const select=E('select');select.setAttribute('aria-label','Filtrar estado de oportunidad');
+ for(const label of ['Todos','Ingresado','Pendiente','Rechazado']){const o=E('option',label);o.value=label;select.append(o)}
+ p.append(select);let list=E('div');p.append(list);
+ const draw=()=>{list.replaceChildren();for(const c of cases.filter(x=>select.value==='Todos'||x.status===select.value)){
+  let d=E('details',undefined,'case-detail'),summary=E('summary',(c.entry?.contractId||'Sin contrato')+' · '+c.seller+' · '+c.city+' · '+c.status);d.append(summary);
+  d.append(E('p',c.corrections+' correcciones · '+(c.elapsed===null?'Tiempo no disponible':c.elapsed+' minutos de proceso')));
+  table(d,['Fecha (HN)','Etapa','Resultado','Referencias'],c.history.map(e=>[hnTime(e.at),({submitted:'Solicitud',correction:'Corrección',review:'Validación',entered:'Ingreso',rejected:'Rechazo'})[e.stage],e.reason||'—',Array.isArray(e.references)?e.references.map(r=>r.slot+': '+r.outcome).join(' · '):'—']));
+  list.append(d);
+ }if(!list.children.length)list.append(E('p','No hay oportunidades con este estado.'))};
+ select.onchange=draw;draw();
+}
 function render(){
  $('import-panel').hidden=active!=='importacion';$('kpis').hidden=active!=='resumen';$('view').replaceChildren();
  if(!ready)return;
@@ -117,6 +153,7 @@ function render(){
   p.append(E('p','Tasa de ingreso detectado: '+(Math.round(c.cohortEntered/c.detectedRequests*1000)/10)+'% de solicitudes. No equivale a instalaciones ni a comisiones.'))}
   else p.append(E('p','La cobertura de correo no está cargada.'));
   let daily=arr('ism_digitacion_events').filter(x=>x.kind==='daily_summary');p=panel('Seguimiento diario verificado');table(p,['Fecha','Solicitudes','Ingresos explícitos','Correcciones','Rechazos','Sin resolver'],daily.map(x=>[x.date,x.requests,x.entries,x.corrections,x.rejections,x.pending]));
+  appendDigitacionCases();
  }else if(active==='contratos'){
   let p=panel('Contratos del período');p.append(E('p','No se muestran identidad, teléfono ni dirección en este listado. Las cinco filas sin número quedan diferenciadas.'));
   table(p,['Contrato','Zona','Contratación','Instalación','Paquete','Vendedor'],s.cohort.map(r=>{let f=fields(r);return[r.legacyContract||'Sin número',f.Ciudad,date(f['Fecha Contratación']),date(f['Fecha Instalación'])||'Pendiente de dato',f.Paquete,f['Vendedor Real']]}));
