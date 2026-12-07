@@ -9,7 +9,11 @@
     "preview": "vite preview",
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "format": "prettier --write .",
-    "import:sheets": "tsx scripts/importFromSheets.ts"
+    "import:sheets": "tsx scripts/importFromSheets.ts",
+    "ism:dev": "node scripts/ismPortal.mjs dev",
+    "ism:build": "node scripts/ismPortal.mjs build",
+    "ism:test": "node --check public/digitacion/portal.mjs && node --test scripts/digitacion.test.mjs",
+    "ism:deploy": "node scripts/ismPortal.mjs deploy"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.1",

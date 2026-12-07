@@ -17,3 +17,7 @@ logs
 
 # Editor directories and files
 *.swp
+
+# New ISM portal deploy staging (allowlisted files only)
+.ism-dist/
+.vercel/
