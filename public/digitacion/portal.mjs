@@ -113,9 +113,9 @@ function digitacionCases(events){
  return [...grouped.entries()].map(([id,g])=>{
   const history=[...g.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||a.eventId.localeCompare(b.eventId));
   const first=history.find(x=>x.stage==='submitted'),entry=history.find(x=>x.stage==='entered'&&x.contractId);
-  const last=history.at(-1);const seller=history.find(x=>x.seller)?.seller||'Por conciliar';
+  const last=history.at(-1);const rejected=history.findLast(x=>x.stage==='rejected');const pendingCorrection=Boolean(rejected&&!entry&&history.some(x=>x.stage==='correction'&&Date.parse(x.at)>Date.parse(rejected.at)));const seller=history.find(x=>x.seller)?.seller||'Por conciliar';
   const elapsed=first&&entry&&Date.parse(entry.at)>=Date.parse(first.at)?Math.round((Date.parse(entry.at)-Date.parse(first.at))/60000):null;
-  return {id,history,first,entry,last,seller,city:history.find(x=>x.city)?.city||'Sin dato',elapsed,corrections:history.filter(x=>x.stage==='correction').length,status:entry?'Ingresado':last.stage==='rejected'?'Rechazado':'Pendiente'};
+  return {id,history,first,entry,last,seller,city:history.find(x=>x.city)?.city||'Sin dato',elapsed,corrections:history.filter(x=>x.stage==='correction').length,pendingCorrection,status:entry?'Ingresado':rejected?'Rechazado':'Pendiente'};
  }).sort((a,b)=>Date.parse(b.last.at)-Date.parse(a.last.at));
 }
 const hnTime=v=>new Intl.DateTimeFormat('es-HN',{timeZone:'America/Tegucigalpa',dateStyle:'short',timeStyle:'short'}).format(new Date(v));
@@ -124,14 +124,14 @@ function appendDigitacionCases(){
  if(!cases.length){p.append(E('p','No hay eventos por oportunidad importados todavía. Los totales de correo anteriores siguen disponibles.'));return}
  const entered=cases.filter(c=>c.entry),duration=entered.filter(c=>c.elapsed!==null);
  let grid=E('div',undefined,'grid');
- grid.append(card('Oportunidades',cases.length,'Casos distintos con historial importado'),card('Ingresadas',entered.length,'Con número de contrato explícito'),card('Con correcciones',cases.filter(c=>c.corrections>0).length,'No se cuentan como nuevas solicitudes'),card('Tiempo medio',duration.length?Math.round(duration.reduce((a,c)=>a+c.elapsed,0)/duration.length)+' min':'—','Tiempo calendario entre solicitud e ingreso'));
+ grid.append(card('Oportunidades',cases.length,'Casos distintos con historial importado'),card('Ingresadas',entered.length,'Con número de contrato explícito'),card('Con correcciones',cases.filter(c=>c.corrections>0).length,'No se cuentan como nuevas solicitudes'),card('Validaciones rechazadas',cases.filter(c=>c.status==='Rechazado').length,'No implica cancelación definitiva'),card('Tiempo medio',duration.length?Math.round(duration.reduce((a,c)=>a+c.elapsed,0)/duration.length)+' min':'—','Tiempo calendario entre solicitud e ingreso'));
  p.append(grid);
  p.append(E('p','Cobertura parcial de eventos detallados; no equivale al acumulado anual. Ingreso no confirma instalación ni pago.'));
  const select=E('select');select.setAttribute('aria-label','Filtrar estado de oportunidad');
  for(const label of ['Todos','Ingresado','Pendiente','Rechazado']){const o=E('option',label);o.value=label;select.append(o)}
  p.append(select);let list=E('div');p.append(list);
  const draw=()=>{list.replaceChildren();for(const c of cases.filter(x=>select.value==='Todos'||x.status===select.value)){
-  let d=E('details',undefined,'case-detail'),summary=E('summary',(c.entry?.contractId||'Sin contrato')+' · '+c.seller+' · '+c.city+' · '+c.status);d.append(summary);
+  let d=E('details',undefined,'case-detail'),summary=E('summary',(c.entry?.contractId||'Sin contrato')+' · '+c.seller+' · '+c.city+' · '+c.status+(c.pendingCorrection?' · corrección en espera de Claro':''));d.append(summary);
   d.append(E('p',c.corrections+' correcciones · '+(c.elapsed===null?'Tiempo no disponible':c.elapsed+' minutos de proceso')));
   table(d,['Fecha (HN)','Etapa','Resultado','Referencias'],c.history.map(e=>[hnTime(e.at),({submitted:'Solicitud',correction:'Corrección',review:'Validación',entered:'Ingreso',rejected:'Rechazo'})[e.stage],e.reason||'—',Array.isArray(e.references)?e.references.map(r=>r.slot+': '+r.outcome).join(' · '):'—']));
   list.append(d);
